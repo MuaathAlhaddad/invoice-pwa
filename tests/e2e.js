@@ -1,0 +1,149 @@
+// Real-browser test (phone size). Needs Playwright with Chromium:  node tests/e2e.js [screenshot-dir]
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const shots = process.argv[2];
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (q, r) => {
+  const p = new URL(q.url, 'http://x').pathname;
+  try { const b = await readFile('.' + (p === '/' ? '/index.html' : p)); r.writeHead(200, { 'content-type': TYPES[extname(p) || '.html'] }); r.end(b); } catch { r.writeHead(404); r.end(); }
+}).listen(0);
+await new Promise((r) => server.once('listening', r));
+const url = `http://localhost:${server.address().port}/`;
+
+const browser = await chromium.launch();
+const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
+await ctx.addInitScript(() => { navigator.share = async (d) => { if (window.cancelShare) throw new DOMException('x', 'AbortError'); (window.shared ??= []).push(d.text); }; });
+const page = await ctx.newPage();
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+let accept = true; page.on('dialog', (d) => (accept ? d.accept() : d.dismiss()));
+
+const open = async () => { await page.goto(url); await page.waitForSelector('html[data-ready]'); };
+const dictate = async (s) => { await page.fill('#dictation', s); await page.click('#analyze'); };
+const row = (n) => page.locator('.item').nth(n);
+const field = (n, f) => row(n).locator(`[data-field=${f}]`);
+const grand = () => page.locator('#grand').textContent();
+const tap = (name, scope = page) => scope.getByRole('button', { name, exact: true }).click();
+const canShare = async () => !(await page.locator('#whatsapp').isDisabled());
+const shot = (n) => shots && page.screenshot({ path: resolve(shots, `${n}.png`), fullPage: true });
+const step = async (name, fn) => { await fn(); console.log('✓', name); };
+const THREE = 'نص درزن سيارة ثري دي بثلاثين ريال درزنين سبحة بثلاثين ريال ثلاث حبات عطر بعشرة';
+
+try {
+  await open();
+  await shot('1-empty');
+  await step('multiple items, totals, review required before sharing', async () => {
+    await dictate(THREE);
+    assert.equal(await page.locator('.item').count(), 3);
+    assert.equal(await grand(), '105 ريال');
+    assert.equal(await page.inputValue('#dictation'), '');
+    assert.equal(await canShare(), false);
+    await page.check('#reviewed');
+    assert.equal(await canShare(), true);
+    await shot('2-items');
+  });
+  await step('editing recalculates at once and requires a new review', async () => {
+    await field(2, 'qty').fill('5'); await field(2, 'price').fill('3');
+    assert.equal(await row(2).locator('.f-total output').textContent(), '15');
+    assert.equal(await grand(), '90 ريال');
+    assert.equal(await canShare(), false);
+    await field(2, 'price').fill('');
+    assert.match(await grand(), /غير مكتمل/);
+    assert.equal(await page.locator('#reviewed').isDisabled(), true);
+    await field(2, 'price').fill('10'); await field(2, 'qty').fill('٣');
+    assert.equal(await grand(), '105 ريال');
+  });
+  await step('delete and undo', async () => {
+    await tap('حذف', row(0)); assert.equal(await grand(), '90 ريال');
+    await tap('تراجع'); assert.equal(await grand(), '105 ريال');
+    assert.equal(await field(0, 'name').inputValue(), 'سيارة ثري دي');
+  });
+  await step('text not yet analysed blocks sharing', async () => {
+    await page.check('#reviewed'); await page.fill('#dictation', 'حبتين قلم بريال');
+    assert.equal(await canShare(), false); await page.fill('#dictation', '');
+  });
+  await step('draft survives the app being closed', async () => { await page.waitForTimeout(200); await open(); assert.equal(await grand(), '105 ريال'); });
+  await step('cancelled share teaches no prices', async () => {
+    await page.evaluate(() => { window.cancelShare = true; });
+    await page.check('#reviewed'); await page.click('#whatsapp'); await page.waitForTimeout(100);
+    assert.equal(await page.evaluate(() => new Promise((r) => { indexedDB.open('invoice-calculator').onsuccess = (e) => { e.target.result.transaction('prices').objectStore('prices').count().onsuccess = (c) => r(c.target.result); }; })), 0);
+    await page.evaluate(() => { window.cancelShare = false; });
+  });
+  await step('WhatsApp share', async () => {
+    await page.click('#whatsapp'); await page.waitForFunction(() => window.shared?.length);
+    const text = await page.evaluate(() => window.shared[0]);
+    assert.match(text, /الإجمالي الكلي: 105 ريال/); if (shots) console.log(text);
+  });
+  await step('new invoice clears items', async () => { await page.waitForTimeout(100); await tap('فاتورة جديدة'); assert.equal(await page.locator('.item').count(), 0); });
+  await step('unchanged price: no warning; changed price: warning', async () => {
+    await dictate('درزن سيارة ثري دي بثلاثين ريال'); assert.equal(await page.locator('.issue').count(), 0);
+    await dictate('درزن سياره ثري دي بعشرين ريال');
+    assert.match(await row(1).locator('.issue').textContent(), /السعر المعتاد لهذا الصنف 30 ريال، بينما السعر المدخل 20 ريال/);
+    assert.equal(await page.locator('#reviewed').isDisabled(), true);
+    await shot('3-price-warning');
+    await tap('استخدام السعر السابق', row(1)); assert.equal(await field(1, 'price').inputValue(), '30');
+    await field(1, 'price').fill('20'); await tap('اعتماد السعر الجديد', row(1));
+    assert.equal(await page.locator('#reviewed').isDisabled(), false);
+    await field(1, 'price').fill('2');
+    assert.equal(await row(1).locator('.issue.unusual').count(), 1, 'approval covers only the approved price');
+  });
+  await step('dismissing the "new invoice" question keeps the invoice', async () => {
+    accept = false; await tap('فاتورة جديدة'); assert.equal(await page.locator('.item').count(), 2);
+    accept = true; await tap('فاتورة جديدة'); assert.equal(await page.locator('.item').count(), 0);
+  });
+  await step('similar name is only suggested', async () => {
+    await dictate('درزن سيارا ثري دي بخمسين ريال');
+    assert.equal(await row(0).locator('.issue.unusual').count(), 0);
+    await tap('استخدام الاسم المحفوظ', row(0));
+    assert.equal(await row(0).locator('.issue.unusual').count(), 1);
+    await tap('فاتورة جديدة');
+  });
+  await step('missing price, missing unit, unknown text all block', async () => {
+    await dictate('حبتين قلم، 3 دفاتر بخمسة، السلام عليكم');
+    await shot('4-problems');
+    assert.equal(await page.locator('#unparsed li').count(), 1);
+    await tap('تجاهل'); await tap('نعم، حبة', row(1));
+    assert.equal(await page.locator('#reviewed').isDisabled(), true);
+    await field(0, 'price').fill('1.5');
+    assert.equal(await page.locator('#reviewed').isDisabled(), false);
+    assert.equal(await grand(), '18 ريال');
+  });
+  await step('unknown text can become an item', async () => {
+    await dictate('مسطرة'); await tap('إضافة كصنف');
+    assert.equal(await field(2, 'name').inputValue(), 'مسطرة'); await tap('حذف', row(2));
+  });
+  await step('no sideways scrolling at 320px', async () => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.setViewportSize({ width: 360, height: 780 });
+  });
+  await step('OFFLINE: reload, price memory, calculation and PNG with the server gone', async () => {
+    await tap('فاتورة جديدة'); await page.evaluate(() => navigator.serviceWorker.ready.then(() => 0));
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    server.close(); server.closeAllConnections(); await ctx.setOffline(true);
+    await open();
+    await dictate('نص درزن سيارة ثري دي بسبعين ريال، درزنين سبحة خشب زيتون كبيرة مع علبة هدية فاخرة ب30 ريال، ثلاث حبات عطر بعشرة');
+    await tap('اعتماد السعر الجديد', row(0)); await tap('نعم، صحيح', row(1));
+    assert.equal(await grand(), '125 ريال');
+    await page.check('#reviewed');
+    const [d] = await Promise.all([page.waitForEvent('download'), page.click('#save-image')]);
+    assert.match(d.suggestedFilename(), /^invoice-\d{8}-\d{6}\.png$/);
+    const b = await readFile(await d.path());
+    assert.equal(b.subarray(1, 4).toString(), 'PNG'); assert.equal(b.readUInt32BE(16), 1080);
+    if (shots) await d.saveAs(resolve(shots, 'invoice.png'));
+  });
+  await step('approved change becomes the usual price, old one kept in history', async () => {
+    await page.waitForTimeout(100); await tap('فاتورة جديدة'); await dictate('درزن سيارة ثري دي بسبعين ريال');
+    assert.equal(await page.locator('.issue').count(), 0);
+    await field(0, 'price').fill('30'); assert.match(await row(0).locator('.issue').textContent(), /المعتاد لهذا الصنف 70 .*سبق استخدام 30/);
+  });
+  if (shots) { await page.setViewportSize({ width: 1100, height: 800 }); await shot('5-desktop'); }
+  assert.deepEqual(errors.filter((e) => !/ERR_INTERNET|ERR_FAILED/.test(e)), []);
+  console.log('ALL PASSED');
+} catch (e) { console.error('FAILED', e); process.exitCode = 1; await shot('fail'); }
+await browser.close(); server.close();

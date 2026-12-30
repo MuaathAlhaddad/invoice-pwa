@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'">
+  <title>حاسبة الفواتير</title>
+  <meta name="description" content="إعداد فواتير العملاء بالإملاء الصوتي العربي">
+  <meta name="theme-color" content="#0b4f43">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preload" href="fonts/plex-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+<main>
+  <h1>حاسبة الفواتير</h1>
+
+  <section class="dictate">
+    <label for="dictation">أملِ أصناف الفاتورة</label>
+    <p id="hint">اضغط داخل المربع، ثم تحدث باستخدام <bdi>Wispr Flow</bdi>. اذكر لكل صنف: الكمية، الاسم، ثم السعر.</p>
+    <textarea id="dictation" rows="5" dir="rtl" lang="ar" autocomplete="off" spellcheck="false" aria-describedby="hint"
+      placeholder="مثال: نص درزن سيارة ثري دي بسبعين ريال، درزنين سبحة بثلاثين ريال"></textarea>
+    <button id="analyze" class="primary" type="button">تحليل الأصناف</button>
+  </section>
+
+  <p id="notice" class="notice" role="status" hidden></p>
+
+  <section id="unparsed" class="unparsed" hidden>
+    <h2>نص لم يُفهم</h2>
+    <p>هذا الكلام غير موجود في الفاتورة. أضفه كصنف أو تجاهله.</p>
+    <ul></ul>
+  </section>
+
+  <section id="invoice" hidden>
+    <h2>الأصناف <span id="count"></span></h2>
+    <div class="head" aria-hidden="true"><span>الصنف</span><span>الكمية</span><span>الوحدة</span><span>سعر الوحدة</span><span>الإجمالي</span></div>
+    <ol id="items"></ol>
+
+    <div class="grand"><span>الإجمالي الكلي</span><output id="grand"></output></div>
+
+    <label class="review"><input type="checkbox" id="reviewed"><span id="review-text"></span></label>
+    <p id="blocked" class="blocked" role="status"></p>
+
+    <div class="actions">
+      <button id="whatsapp" class="whatsapp" type="button">مشاركة عبر واتساب</button>
+      <button id="save-image" class="primary" type="button">حفظ صورة الفاتورة</button>
+      <button id="new-invoice" type="button">فاتورة جديدة</button>
+    </div>
+  </section>
+</main>
+
+<div id="toast" role="status" hidden><span></span><button type="button" hidden>تراجع</button></div>
+
+<template id="row">
+  <li class="item">
+    <div class="fields">
+      <label class="f-name"><span>الصنف</span><input data-field="name" type="text" autocomplete="off"></label>
+      <label class="f-qty"><span>الكمية</span><input data-field="qty" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></label>
+      <label class="f-unit"><span>الوحدة</span><select data-field="unit"></select></label>
+      <label class="f-price"><span>سعر الوحدة</span><input data-field="price" type="text" inputmode="decimal" dir="ltr" autocomplete="off"></label>
+      <div class="f-total"><span>الإجمالي</span><output></output></div>
+      <button class="delete" type="button">حذف</button>
+    </div>
+    <p class="source"></p>
+    <div class="issues"></div>
+  </li>
+</template>
+</body>
+</html>
