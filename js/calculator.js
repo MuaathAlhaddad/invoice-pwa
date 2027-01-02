@@ -5,6 +5,10 @@ const $ = (id) => document.getElementById(id);
 
 const vibrate = () => navigator.vibrate?.(30);
 
+/** Long expressions wrap before an operator, never inside a number. */
+const setExpression = (el, text) =>
+  el.replaceChildren(...text.split(/(?=[+−×÷])/).flatMap((part) => [document.createElement('wbr'), part]));
+
 /* ---------- Modes ---------- */
 
 const MODES = { 'mode-invoice': document.querySelector('main'), 'mode-calculator': $('calculator') };
@@ -19,6 +23,7 @@ for (const id of Object.keys(MODES)) $(id).addEventListener('click', () => {
     screen.hidden = key !== mode;
     $(key).setAttribute('aria-pressed', String(key === mode));
   }
+  document.body.classList.toggle('calculating', mode === 'mode-calculator');
   $('history-toggle').hidden = mode !== 'mode-calculator';
   // Hide the phone's and the browser's bars while calculating; where not supported, nothing changes.
   if (mode === 'mode-calculator') document.documentElement.requestFullscreen?.().catch(() => {});
@@ -72,8 +77,8 @@ function showHistory(operations) {
   for (const op of operations) {
     if (rows.has(op.id)) continue;
     const row = $('operation').content.firstElementChild.cloneNode(true);
-    row.querySelector('.expression').textContent = op.expression;
-    row.querySelector('.result').textContent = `= ${op.result}`;
+    setExpression(row.querySelector('.expression'), op.expression);
+    row.querySelector('.result').textContent = `=${op.result}`;
     row.querySelector('time').textContent = formatTime(op.at);
     const label = row.querySelector('input');
     label.value = op.label ?? '';
@@ -101,8 +106,11 @@ let tokens = []; // number, operator, number, ... numbers are plain strings
 let finished = false; // "=" was pressed and tokens holds only the result
 
 function show(expression, result) {
-  $('calc-expression').textContent = expression;
-  $('calc-result').textContent = result;
+  setExpression($('calc-expression'), expression);
+  setExpression($('calc-result'), result);
+  const preview = !finished && !expression && tokens.length > 2 && tokens.length % 2 ? evaluate(tokens) : null;
+  $('calc-preview').textContent = preview === null ? '' : formatNumber(preview);
+  $('calc-result').classList.toggle('final', finished);
   $('calc-result').classList.toggle('long', result.length > 11);
   $('calc-display').scrollTop = $('calc-display').scrollHeight;
   $('backspace').disabled = finished || !tokens.length;
@@ -139,18 +147,27 @@ function press(key) {
   show('', formatTokens(tokens));
 }
 
-$('keys').addEventListener('pointerdown', (e) => { if (e.target.closest('button:enabled')) vibrate(); });
-
-$('backspace').addEventListener('click', () => {
+function backspace() {
   const last = tokens.pop();
   const rest = tokens.length % 2 ? '' : last.slice(0, -1); // an operator goes whole, a number digit by digit
   if (rest && rest !== '-') tokens.push(rest);
   show('', formatTokens(tokens) || '0');
-});
+}
 
+const pressButton = (b) => (b.id === 'backspace' ? backspace() : press(b.value));
+
+// Keys act the moment they are touched. Waiting for "click" feels slow and loses taps when fingers overlap.
+$('keys').addEventListener('pointerdown', (e) => {
+  const b = e.target.closest('button:enabled');
+  if (!b || e.button !== 0) return;
+  pressButton(b);
+  vibrate();
+  b.animate([{ filter: 'brightness(.93)' }, { filter: 'none' }], 180);
+});
+// Keyboard and screen readers send a click without a touch.
 $('keys').addEventListener('click', (e) => {
-  const key = e.target.closest('button')?.value;
-  if (key) press(key);
+  const b = e.target.closest('button');
+  if (b && e.detail === 0) pressButton(b);
 });
 
 /* ---------- Start ---------- */

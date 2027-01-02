@@ -1,6 +1,6 @@
 // Offline: the whole app is stored on first visit and always served from the device.
 // IMPORTANT: change VERSION whenever any file changes, otherwise phones keep the old copy.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = `invoice-calculator-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
