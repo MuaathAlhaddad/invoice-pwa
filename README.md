@@ -20,6 +20,8 @@ Keep the same web address: price history belongs to the address and the browser 
 | `js/store.js` | IndexedDB. Swap `localPriceRepository` for a shared database later (two methods). |
 | `js/share.js` | WhatsApp text and PNG. |
 | `js/app.js` | Screen, validation and the gate before sharing. |
+| `js/calc.js` | Quick calculator arithmetic (exact) and history limits: latest 200 operations, 48 hours. |
+| `js/calculator.js` | Mode selector, quick calculator screen and its history (own IndexedDB database, separate from invoices and prices). |
 | `sw.js` | Offline copy of the app. |
 
 **Dictation:** Wispr Flow types into the text box like a keyboard; the app reads the box when "تحليل الأصناف" is pressed.
