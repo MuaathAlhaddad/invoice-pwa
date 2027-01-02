@@ -289,4 +289,20 @@ try {
 refresh();
 document.documentElement.dataset.ready = '';
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// A new version is shown by reloading, but never while someone is using the app or sharing.
+if ('serviceWorker' in navigator) {
+  const sw = navigator.serviceWorker;
+  let touched = navigator.userActivation?.hasBeenActive ?? false;
+  let controlled = !!sw.controller; // false on the very first visit, which is not an update
+  let updated = false;
+  const showUpdate = () => { if (updated && !touched && !busy) location.reload(); };
+  for (const type of ['pointerdown', 'keydown', 'input']) addEventListener(type, () => { touched = true; }, true);
+  sw.addEventListener('controllerchange', () => { updated = controlled; controlled = true; showUpdate(); });
+  const registration = sw.register('sw.js').catch(() => {});
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return;
+    touched = false;
+    showUpdate();
+    (await registration)?.update().catch(() => {});
+  });
+}

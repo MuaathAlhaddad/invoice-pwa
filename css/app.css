@@ -89,23 +89,31 @@ html { scroll-padding-top: 64px; }
 #modes { position: sticky; top: 0; z-index: 1; display: flex; justify-content: center; gap: 8px; padding: 4px; background: var(--ground); border-bottom: 1px solid var(--line); }
 #modes button { display: grid; place-items: center; width: 72px; min-height: 48px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
 #modes button[aria-pressed="true"] { background: var(--green); color: #fff; }
-#modes svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 
-#calculator { max-width: 480px; }
+/* Full-screen calculator: display on top, tool row, then the keypad or the history */
+#calculator { display: flex; flex-direction: column; max-width: 560px; height: calc(100vh - 57px); height: calc(100dvh - 57px); min-height: 440px; padding: 0 16px 14px; }
 #calculator:not([hidden]) ~ #toast { display: none; }
-#calc-display { display: flex; flex-direction: column; justify-content: flex-end; min-height: 120px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); text-align: right; overflow-wrap: anywhere; }
-#calc-expression { font-size: 18px; color: var(--soft); }
-#calc-result { font-size: 36px; font-weight: 700; line-height: 1.3; }
-#keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
-#keys button { min-height: 60px; padding: 0; font-size: 26px; touch-action: manipulation; user-select: none; }
+#calc-display { flex: 1 1 0; min-height: 96px; display: flex; flex-direction: column; padding: 12px 8px; text-align: right; overflow-y: auto; overflow-wrap: anywhere; }
+#calc-expression { margin-top: auto; font-size: 22px; color: var(--soft); }
+#calc-result { font-size: 46px; line-height: 1.25; }
+#calc-result.long { font-size: 30px; }
+#calc-tools { display: flex; justify-content: space-between; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+#calc-tools button { display: grid; place-items: center; width: 52px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--soft); touch-action: manipulation; }
+#calc-tools button:disabled { color: #a9b8b2; }
+#calc-tools button[aria-pressed="true"] { color: var(--green); background: #dcebe6; }
+#keys { display: grid; grid-template: repeat(5, 1fr) / repeat(4, 1fr); gap: 10px 12px; height: min(66%, 112vw, 560px); }
+#keys button { min-height: 0; padding: 0; border: 0; border-radius: 999px; font-size: 28px; font-weight: 400; touch-action: manipulation; user-select: none; }
 #keys .clear { grid-column: span 3; color: var(--red); }
 #keys .zero { grid-column: span 2; }
-#keys .op { background: #dcebe6; color: var(--green); }
+#keys .op { color: #0f7a3d; font-size: 34px; }
+#keys .equals { background: var(--green); color: #fff; font-size: 34px; }
 #keys button:active { filter: brightness(.88); }
-#history-section { margin-top: 20px; }
-#history { list-style: none; margin: 0; padding: 0; background: var(--paper); border-radius: 12px; border: 1px solid var(--line); }
-#history li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-#history li:last-child { border-bottom: 0; }
+
+.history-open #calc-display { flex: none; max-height: 30%; }
+#history-panel { flex: 1 1 0; overflow-y: auto; }
+#history-empty { padding: 24px 0; text-align: center; color: var(--soft); }
+#history { list-style: none; margin: 0; padding: 0; }
+#history li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 4px; border-bottom: 1px solid var(--line); }
 .operation { grid-column: 1 / -1; text-align: right; font-size: 19px; overflow-wrap: anywhere; }
 #history time { grid-column: 2; grid-row: 2; font-size: 15px; color: var(--soft); white-space: nowrap; }
 #history input { grid-column: 1; grid-row: 2; width: 100%; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 16px; }
