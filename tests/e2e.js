@@ -17,7 +17,7 @@ const url = `http://localhost:${server.address().port}/`;
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 360, height: 780 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, acceptDownloads: true });
-await ctx.addInitScript(() => { navigator.share = async (d) => { if (window.cancelShare) throw new DOMException('x', 'AbortError'); (window.shared ??= []).push(d.text); }; });
+await ctx.addInitScript(() => { navigator.vibrate = () => { window.buzzes = (window.buzzes ?? 0) + 1; return true; }; navigator.share = async (d) => { if (window.cancelShare) throw new DOMException('x', 'AbortError'); (window.shared ??= []).push(d.text); }; });
 const page = await ctx.newPage();
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
@@ -34,6 +34,7 @@ const canShare = async () => !(await page.locator('#whatsapp').isDisabled());
 const calc = async (s) => { for (const k of s) await page.click(`#keys button[value="${k}"]`); };
 const result = () => page.locator('#calc-result').textContent();
 const ops = () => page.locator('#history li');
+const resize = async (size) => { await page.waitForTimeout(200); await page.evaluate(() => document.fullscreenElement && document.exitFullscreen()); await page.setViewportSize(size); }; // a full-screen window cannot be resized
 const shot = (n) => shots && page.screenshot({ path: resolve(shots, `${n}.png`), fullPage: true });
 const step = async (name, fn) => { await fn(); console.log('✓', name); };
 const THREE = 'نص درزن سيارة ثري دي بثلاثين ريال درزنين سبحة بثلاثين ريال ثلاث حبات عطر بعشرة';
@@ -122,8 +123,8 @@ try {
     assert.equal(await field(2, 'name').inputValue(), 'مسطرة'); await tap('حذف', row(2));
   });
   await step('no sideways scrolling at 320px', async () => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.setViewportSize({ width: 360, height: 780 });
+    await resize({ width: 320, height: 700 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await resize({ width: 360, height: 780 });
   });
   await step('modes: icons only, active one marked, invoice untouched by switching', async () => {
     assert.equal((await page.locator('#modes').textContent()).trim(), '');
@@ -149,13 +150,23 @@ try {
     await back(2); assert.equal(await result(), '0'); assert.equal(await page.locator('#backspace').isDisabled(), true);
     await calc('2−7=+'); await back(1); assert.equal(await result(), '−5'); await back(1); assert.equal(await result(), '0');
   });
+  await step('every calculator button vibrates; full screen only in calculator mode', async () => {
+    await calc('C'); await page.evaluate(() => { window.buzzes = 0; });
+    await calc('789×456−123+0.=÷'); await page.click('#backspace'); await page.click('#history-toggle'); await page.click('#history-toggle');
+    assert.equal(await page.evaluate(() => window.buzzes), 19);
+    await calc('C');
+    await page.waitForFunction(() => document.fullscreenElement); await page.click('#mode-invoice');
+    await page.waitForFunction(() => !document.fullscreenElement); assert.equal(await page.locator('#history-toggle').isVisible(), false);
+    await page.click('#mode-calculator');
+    const icon = await page.locator('#history-toggle').boundingBox(); assert.ok(icon.x < 20 && icon.y < 20);
+  });
   await step('calculator fills the screen without scrolling', async () => {
     for (const [width, height] of [[360, 780], [320, 560], [412, 915], [1100, 800]]) {
-      await page.setViewportSize({ width, height });
+      await resize({ width, height });
       assert.ok(await page.evaluate(() => { const d = document.documentElement; return d.scrollHeight <= innerHeight && d.scrollWidth <= innerWidth && document.querySelector('#keys').getBoundingClientRect().bottom > innerHeight - 20; }), `${width}x${height}`);
       if (shots) await page.screenshot({ path: resolve(shots, `calc-${width}.png`) });
     }
-    await page.setViewportSize({ width: 360, height: 780 });
+    await resize({ width: 360, height: 780 });
   });
   await step('history: operation, result, local time, optional label, kept after reopening', async () => {
     const before = Date.now(); await calc('50+30+20=');
@@ -168,7 +179,7 @@ try {
     await page.click('#history-toggle'); assert.equal(await page.locator('#history').isVisible(), false);
     await calc('C5×30='); await page.waitForTimeout(200);
     await open(); assert.equal(await page.locator('#dictation').isVisible(), true); await page.click('#mode-calculator');
-    await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 17);
+    await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 18);
     assert.equal(await ops().nth(0).locator('input').inputValue(), ''); assert.equal(await ops().nth(1).locator('input').inputValue(), 'بيع ألعاب');
   });
   await step('history limits: 48 hours and latest 200', async () => {
@@ -180,8 +191,8 @@ try {
     assert.equal(await ops().count(), 200); assert.equal(await ops().last().locator('.expression').textContent(), '2 + 0');
     await fill(3, 48 * 3600e3 + 1000); await open(); await page.click('#mode-calculator'); await page.waitForTimeout(100); assert.equal(await ops().count(), 0);
     await fill(1, 48 * 3600e3 - 60000); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 1);
-    await page.setViewportSize({ width: 320, height: 700 }); await calc('C999999999999999×999999999999999=');
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.setViewportSize({ width: 360, height: 780 });
+    await resize({ width: 320, height: 700 }); await calc('C999999999999999×999999999999999=');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await resize({ width: 360, height: 780 });
     await page.click('#mode-invoice');
   });
   await step('OFFLINE: reload, price memory, calculation and PNG with the server gone', async () => {
@@ -207,7 +218,7 @@ try {
     assert.equal(await page.locator('.issue').count(), 0);
     await field(0, 'price').fill('30'); assert.match(await row(0).locator('.issue').textContent(), /المعتاد لهذا الصنف 70 .*سبق استخدام 30/);
   });
-  if (shots) { await page.setViewportSize({ width: 1100, height: 800 }); await shot('5-desktop'); }
+  if (shots) { await resize({ width: 1100, height: 800 }); await shot('5-desktop'); }
   assert.deepEqual(errors.filter((e) => !/ERR_INTERNET|ERR_FAILED/.test(e)), []);
   console.log('ALL PASSED');
 } catch (e) { console.error('FAILED', e); process.exitCode = 1; await shot('fail'); }
