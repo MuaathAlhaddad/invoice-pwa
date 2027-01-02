@@ -1,10 +1,10 @@
 // Offline: the whole app is stored on first visit and always served from the device.
 // IMPORTANT: change VERSION whenever any file changes, otherwise phones keep the old copy.
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `invoice-calculator-${VERSION}`;
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
-  'js/app.js', 'js/arabic.js', 'js/parser.js', 'js/money.js', 'js/prices.js', 'js/store.js', 'js/share.js',
+  'js/app.js', 'js/arabic.js', 'js/parser.js', 'js/money.js', 'js/prices.js', 'js/store.js', 'js/share.js', 'js/calc.js', 'js/calculator.js',
   'fonts/plex-arabic-400.woff2', 'fonts/plex-arabic-700.woff2', 'fonts/plex-latin-400.woff2', 'fonts/plex-latin-700.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png',
 ];

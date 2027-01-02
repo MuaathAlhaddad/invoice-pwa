@@ -83,3 +83,30 @@ textarea::placeholder { color: #62736d; }
   .actions { grid-template-columns: 1fr 1fr 1fr; }
 }
 .grand small { display: block; font-size: 16px; }
+
+/* Mode selector and quick calculator */
+html { scroll-padding-top: 64px; }
+#modes { position: sticky; top: 0; z-index: 1; display: flex; justify-content: center; gap: 8px; padding: 4px; background: var(--ground); border-bottom: 1px solid var(--line); }
+#modes button { display: grid; place-items: center; width: 72px; min-height: 48px; padding: 0; border-color: transparent; background: none; color: var(--soft); }
+#modes button[aria-pressed="true"] { background: var(--green); color: #fff; }
+#modes svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+#calculator { max-width: 480px; }
+#calculator:not([hidden]) ~ #toast { display: none; }
+#calc-display { display: flex; flex-direction: column; justify-content: flex-end; min-height: 120px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--paper); text-align: right; overflow-wrap: anywhere; }
+#calc-expression { font-size: 18px; color: var(--soft); }
+#calc-result { font-size: 36px; font-weight: 700; line-height: 1.3; }
+#keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+#keys button { min-height: 60px; padding: 0; font-size: 26px; touch-action: manipulation; user-select: none; }
+#keys .clear { grid-column: span 3; color: var(--red); }
+#keys .zero { grid-column: span 2; }
+#keys .op { background: #dcebe6; color: var(--green); }
+#keys button:active { filter: brightness(.88); }
+#history-section { margin-top: 20px; }
+#history { list-style: none; margin: 0; padding: 0; background: var(--paper); border-radius: 12px; border: 1px solid var(--line); }
+#history li { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+#history li:last-child { border-bottom: 0; }
+.operation { grid-column: 1 / -1; text-align: right; font-size: 19px; overflow-wrap: anywhere; }
+#history time { grid-column: 2; grid-row: 2; font-size: 15px; color: var(--soft); white-space: nowrap; }
+#history input { grid-column: 1; grid-row: 2; width: 100%; height: 44px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); font-size: 16px; }
+#history input::placeholder { color: #62736d; }

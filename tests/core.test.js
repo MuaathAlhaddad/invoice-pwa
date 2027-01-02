@@ -4,6 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse } from '../js/parser.js';
 import { lineTotal, grandTotal, formatMoney, normalizeDecimal } from '../js/money.js';
 import { itemKey, historyFor, checkPrice, similarItem } from '../js/prices.js';
+import { evaluate, formatTokens, formatTime, outdated, MAX_AGE_MS } from '../js/calc.js';
 import { invoiceText } from '../js/share.js';
 
 const brief = (s) => parse(s).items.map((i) => [i.name, i.qty, i.unit, i.price].join('|'));
@@ -136,4 +137,23 @@ test('every app file is available offline', () => {
   const files = [...sw.match(/const FILES = \[([\s\S]*?)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
   for (const f of files) assert.ok(existsSync(f), f);
   for (const d of ['js', 'css', 'icons', 'fonts']) for (const f of readdirSync(d)) if (!f.endsWith('.txt')) assert.ok(files.includes(`${d}/${f}`), f);
+});
+
+test('quick calculator arithmetic is exact', () => {
+  for (const [s, expected] of [
+    ['50 + 30 + 20', '100'], ['5 × 30', '150'], ['200 − 50', '150'], ['9 ÷ 2', '4.5'], ['50 + 5 × 3', '65'], ['20 − 12 ÷ 4 − 1', '16'],
+    ['0.1 + 0.2', '0.3'], ['1.15 × 100', '115'], ['10 ÷ 3', '3.3333333333'], ['2 ÷ 3', '0.6666666667'], ['10 ÷ 3 × 3', '10'],
+    ['50 − 80', '-30'], ['-30 + 30', '0'], ['-30 ÷ 4', '-7.5'], ['10 ÷ -4', '-2.5'], ['0 × 5', '0'], ['50 × 2', '100'],
+    ['999999999999999 × 999999999999999', '999999999999998000000000000001'], ['5 ÷ 0', null], ['5 ÷ 0.00', null],
+  ]) assert.equal(evaluate(s.split(' ')), expected, s);
+  assert.equal(formatTokens(['-1250.50', '×', '1000000']), '−1,250.50 × 1,000,000');
+  assert.equal(formatTime(new Date(2027, 0, 2, 9, 5).getTime()), '02/01/2027 09:05');
+});
+
+test('calculator history: 48 hours and latest 200 apply independently', () => {
+  const now = Date.now(), make = (n, at) => Array.from({ length: n }, (_, id) => ({ id, at }));
+  assert.equal(outdated(make(200, now), now).length, 0);
+  assert.deepEqual(outdated(make(203, now), now).map((o) => o.id), [0, 1, 2]);
+  assert.equal(outdated(make(1, now - MAX_AGE_MS), now).length, 0);
+  assert.equal(outdated(make(3, now - MAX_AGE_MS - 1), now).length, 3);
 });
