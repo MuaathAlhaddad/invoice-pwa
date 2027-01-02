@@ -3,12 +3,15 @@ import { evaluate, formatNumber, formatTokens, formatTime, outdated } from './ca
 
 const $ = (id) => document.getElementById(id);
 
+const vibrate = () => navigator.vibrate?.(30);
+
 /* ---------- Modes ---------- */
 
 const MODES = { 'mode-invoice': document.querySelector('main'), 'mode-calculator': $('calculator') };
 const scrolls = {};
 let mode = 'mode-invoice';
 for (const id of Object.keys(MODES)) $(id).addEventListener('click', () => {
+  vibrate();
   if (id === mode) return;
   scrolls[mode] = scrollY;
   mode = id;
@@ -16,6 +19,10 @@ for (const id of Object.keys(MODES)) $(id).addEventListener('click', () => {
     screen.hidden = key !== mode;
     $(key).setAttribute('aria-pressed', String(key === mode));
   }
+  $('history-toggle').hidden = mode !== 'mode-calculator';
+  // Hide the phone's and the browser's bars while calculating; where not supported, nothing changes.
+  if (mode === 'mode-calculator') document.documentElement.requestFullscreen?.().catch(() => {});
+  else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   scrollTo(0, scrolls[mode] ?? 0);
 });
 
@@ -79,9 +86,10 @@ function showHistory(operations) {
 }
 
 $('history-toggle').addEventListener('click', () => {
+  vibrate();
   const open = $('history-panel').hidden;
   $('history-panel').hidden = !open;
-  $('keys').hidden = $('backspace').hidden = open;
+  $('keys').hidden = open;
   $('calculator').classList.toggle('history-open', open);
   $('history-toggle').setAttribute('aria-pressed', String(open));
 });
@@ -130,6 +138,8 @@ function press(key) {
   finished = false;
   show('', formatTokens(tokens));
 }
+
+$('keys').addEventListener('pointerdown', (e) => { if (e.target.closest('button:enabled')) vibrate(); });
 
 $('backspace').addEventListener('click', () => {
   const last = tokens.pop();
