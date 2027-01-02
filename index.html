@@ -59,7 +59,7 @@
 </main>
 
 <main id="calculator" hidden>
-  <div id="calc-display" dir="ltr" role="status"><div id="calc-expression"></div><output id="calc-result">0</output></div>
+  <div id="calc-display" dir="ltr" role="status"><div id="calc-expression"></div><output id="calc-result">0</output><div id="calc-preview"></div></div>
   <p id="history-error" class="notice" role="status" hidden>تعذّر حفظ سجل العمليات في هذا الجهاز. الحساب يعمل.</p>
   <div id="keys" dir="ltr">
     <button type="button" value="C" class="clear" aria-label="مسح">C</button>
@@ -91,7 +91,7 @@
 
 <template id="operation">
   <li>
-    <div class="operation" dir="ltr"><span class="expression"></span> <b class="result"></b></div>
+    <div class="operation" dir="ltr"><span class="expression"></span><b class="result"></b></div>
     <time dir="ltr"></time>
     <input type="text" maxlength="40" autocomplete="off" enterkeyhint="done" placeholder="ملاحظة (اختياري)" aria-label="ملاحظة (اختياري)">
   </li>

@@ -37,7 +37,7 @@ export function formatNumber(s) {
   return [int.replace(/\B(?=(\d{3})+$)/g, ','), ...frac].join('.');
 }
 
-export const formatTokens = (tokens) => tokens.map((t, i) => (i % 2 ? t : formatNumber(t))).join(' ');
+export const formatTokens = (tokens) => tokens.map((t, i) => (i % 2 ? t : formatNumber(t))).join('');
 
 /** Device-local "02/01/2027 10:35" */
 export function formatTime(ms) {

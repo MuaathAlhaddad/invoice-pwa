@@ -146,9 +146,24 @@ try {
     await calc('2='); assert.equal(await result(), '2.5');
     await calc('C'); assert.equal(await result(), '0');
     const back = async (n) => { while (n--) await page.click('#backspace'); };
-    await calc('12+34'); await back(1); assert.equal(await result(), '12 + 3'); await back(2); assert.equal(await result(), '12');
+    await calc('12+34'); await back(1); assert.equal(await result(), '12+3'); await back(2); assert.equal(await result(), '12');
     await back(2); assert.equal(await result(), '0'); assert.equal(await page.locator('#backspace').isDisabled(), true);
     await calc('2−7=+'); await back(1); assert.equal(await result(), '−5'); await back(1); assert.equal(await result(), '0');
+  });
+  await step('fast typing: keys act on touch, overlapping fingers lose nothing, answer shown while typing', async () => {
+    await calc('C'); const cdp = await ctx.newCDPSession(page);
+    const at = async (k, id) => { const b = await page.locator(`#keys button[value="${k}"]`).boundingBox(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, id }; };
+    const touch = (type, touchPoints) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
+    let held = null, id = 0;
+    for (const k of '12+34') { // each finger lands before the previous one lifts
+      const p = await at(k, id++);
+      await touch('touchStart', held ? [held, p] : [p]); if (held) await touch('touchMove', [p]); held = p;
+    }
+    assert.equal(await result(), '12+34', 'shown before the last finger lifts');
+    assert.equal(await page.locator('#calc-preview').textContent(), '46');
+    await touch('touchEnd', []); assert.equal(await result(), '12+34', 'lifting does not type again');
+    await page.focus('#keys button[value="5"]'); await page.keyboard.press('Enter'); assert.equal(await result(), '12+345');
+    await shot('8-typing'); await calc('C');
   });
   await step('every calculator button vibrates; full screen only in calculator mode', async () => {
     await calc('C'); await page.evaluate(() => { window.buzzes = 0; });
@@ -170,8 +185,8 @@ try {
   });
   await step('history: operation, result, local time, optional label, kept after reopening', async () => {
     const before = Date.now(); await calc('50+30+20=');
-    const first = ops().first(); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '50 + 30 + 20');
-    assert.equal(await first.locator('.result').textContent(), '= 100');
+    const first = ops().first(); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '50+30+20');
+    assert.equal(await first.locator('.result').textContent(), '=100');
     const [dd, mm, yy, h, m] = (await first.locator('time').textContent()).match(/\d+/g).map(Number);
     const at = new Date(yy, mm - 1, dd, h, m).getTime(); assert.ok(at > before - 60001 && at <= Date.now());
     await shot('6-calculator'); await page.click('#history-toggle'); assert.equal(await page.locator('#keys').isVisible(), false);
@@ -187,7 +202,7 @@ try {
       const tx = e.target.result.transaction('operations', 'readwrite'), s = tx.objectStore('operations'); s.clear();
       for (let i = 1; i <= n; i++) s.add({ expression: `${i} + 0`, result: `${i}`, at: Date.now() - age }); tx.oncomplete = r; }; }), [n, age]);
     await fill(200, 0); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 200);
-    await calc('7+7='); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '7 + 7');
+    await calc('7+7='); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '7+7');
     assert.equal(await ops().count(), 200); assert.equal(await ops().last().locator('.expression').textContent(), '2 + 0');
     await fill(3, 48 * 3600e3 + 1000); await open(); await page.click('#mode-calculator'); await page.waitForTimeout(100); assert.equal(await ops().count(), 0);
     await fill(1, 48 * 3600e3 - 60000); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 1);
