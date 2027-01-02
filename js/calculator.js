@@ -75,8 +75,16 @@ function showHistory(operations) {
     rows.set(op.id, row);
     $('history').prepend(row);
   }
-  $('history-section').hidden = !rows.size;
+  $('history-empty').hidden = rows.size > 0;
 }
+
+$('history-toggle').addEventListener('click', () => {
+  const open = $('history-panel').hidden;
+  $('history-panel').hidden = !open;
+  $('keys').hidden = $('backspace').hidden = open;
+  $('calculator').classList.toggle('history-open', open);
+  $('history-toggle').setAttribute('aria-pressed', String(open));
+});
 
 /* ---------- Calculator ---------- */
 
@@ -87,6 +95,9 @@ let finished = false; // "=" was pressed and tokens holds only the result
 function show(expression, result) {
   $('calc-expression').textContent = expression;
   $('calc-result').textContent = result;
+  $('calc-result').classList.toggle('long', result.length > 11);
+  $('calc-display').scrollTop = $('calc-display').scrollHeight;
+  $('backspace').disabled = finished || !tokens.length;
 }
 
 function press(key) {
@@ -98,9 +109,9 @@ function press(key) {
     const result = evaluate(tokens);
     const expression = formatTokens(tokens.map((t) => t.replace(/\.$/, '')));
     if (result === null) return show(expression, 'لا يمكن القسمة على صفر');
-    show(expression, formatNumber(result));
     tokens = [result];
     finished = true;
+    show(expression, formatNumber(result));
     return updateHistory({ expression, result: formatNumber(result), at: Date.now() });
   }
 
@@ -119,6 +130,13 @@ function press(key) {
   finished = false;
   show('', formatTokens(tokens));
 }
+
+$('backspace').addEventListener('click', () => {
+  const last = tokens.pop();
+  const rest = tokens.length % 2 ? '' : last.slice(0, -1); // an operator goes whole, a number digit by digit
+  if (rest && rest !== '-') tokens.push(rest);
+  show('', formatTokens(tokens) || '0');
+});
 
 $('keys').addEventListener('click', (e) => {
   const key = e.target.closest('button')?.value;

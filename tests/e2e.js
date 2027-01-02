@@ -144,6 +144,18 @@ try {
     await page.waitForTimeout(100); assert.equal(await ops().count(), 13, 'only completed calculations are saved');
     await calc('2='); assert.equal(await result(), '2.5');
     await calc('C'); assert.equal(await result(), '0');
+    const back = async (n) => { while (n--) await page.click('#backspace'); };
+    await calc('12+34'); await back(1); assert.equal(await result(), '12 + 3'); await back(2); assert.equal(await result(), '12');
+    await back(2); assert.equal(await result(), '0'); assert.equal(await page.locator('#backspace').isDisabled(), true);
+    await calc('2−7=+'); await back(1); assert.equal(await result(), '−5'); await back(1); assert.equal(await result(), '0');
+  });
+  await step('calculator fills the screen without scrolling', async () => {
+    for (const [width, height] of [[360, 780], [320, 560], [412, 915], [1100, 800]]) {
+      await page.setViewportSize({ width, height });
+      assert.ok(await page.evaluate(() => { const d = document.documentElement; return d.scrollHeight <= innerHeight && d.scrollWidth <= innerWidth && document.querySelector('#keys').getBoundingClientRect().bottom > innerHeight - 20; }), `${width}x${height}`);
+      if (shots) await page.screenshot({ path: resolve(shots, `calc-${width}.png`) });
+    }
+    await page.setViewportSize({ width: 360, height: 780 });
   });
   await step('history: operation, result, local time, optional label, kept after reopening', async () => {
     const before = Date.now(); await calc('50+30+20=');
@@ -151,21 +163,23 @@ try {
     assert.equal(await first.locator('.result').textContent(), '= 100');
     const [dd, mm, yy, h, m] = (await first.locator('time').textContent()).match(/\d+/g).map(Number);
     const at = new Date(yy, mm - 1, dd, h, m).getTime(); assert.ok(at > before - 60001 && at <= Date.now());
-    await first.locator('input').fill('بيع ألعاب'); await shot('6-calculator');
+    await shot('6-calculator'); await page.click('#history-toggle'); assert.equal(await page.locator('#keys').isVisible(), false);
+    await first.locator('input').fill('بيع ألعاب'); await shot('7-history');
+    await page.click('#history-toggle'); assert.equal(await page.locator('#history').isVisible(), false);
     await calc('C5×30='); await page.waitForTimeout(200);
     await open(); assert.equal(await page.locator('#dictation').isVisible(), true); await page.click('#mode-calculator');
-    await ops().first().waitFor(); assert.equal(await ops().count(), 16);
+    await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 17);
     assert.equal(await ops().nth(0).locator('input').inputValue(), ''); assert.equal(await ops().nth(1).locator('input').inputValue(), 'بيع ألعاب');
   });
   await step('history limits: 48 hours and latest 200', async () => {
     const fill = (n, age) => page.evaluate(([n, age]) => new Promise((r) => { indexedDB.open('quick-calculator').onsuccess = (e) => {
       const tx = e.target.result.transaction('operations', 'readwrite'), s = tx.objectStore('operations'); s.clear();
       for (let i = 1; i <= n; i++) s.add({ expression: `${i} + 0`, result: `${i}`, at: Date.now() - age }); tx.oncomplete = r; }; }), [n, age]);
-    await fill(200, 0); await open(); await page.click('#mode-calculator'); await ops().first().waitFor(); assert.equal(await ops().count(), 200);
+    await fill(200, 0); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 200);
     await calc('7+7='); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '7 + 7');
     assert.equal(await ops().count(), 200); assert.equal(await ops().last().locator('.expression').textContent(), '2 + 0');
     await fill(3, 48 * 3600e3 + 1000); await open(); await page.click('#mode-calculator'); await page.waitForTimeout(100); assert.equal(await ops().count(), 0);
-    await fill(1, 48 * 3600e3 - 60000); await open(); await page.click('#mode-calculator'); await ops().first().waitFor(); assert.equal(await ops().count(), 1);
+    await fill(1, 48 * 3600e3 - 60000); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 1);
     await page.setViewportSize({ width: 320, height: 700 }); await calc('C999999999999999×999999999999999=');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)); await page.setViewportSize({ width: 360, height: 780 });
     await page.click('#mode-invoice');
@@ -176,7 +190,7 @@ try {
     server.close(); server.closeAllConnections(); await ctx.setOffline(true);
     await open();
     await page.click('#mode-calculator'); const n = await ops().count(); await calc('C12×3='); assert.equal(await result(), '36');
-    await page.waitForTimeout(200); await open(); await page.click('#mode-calculator'); await ops().first().waitFor(); assert.equal(await ops().count(), n + 1);
+    await page.waitForTimeout(200); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), n + 1);
     await page.click('#mode-invoice');
     await dictate('نص درزن سيارة ثري دي بسبعين ريال، درزنين سبحة خشب زيتون كبيرة مع علبة هدية فاخرة ب30 ريال، ثلاث حبات عطر بعشرة');
     await tap('اعتماد السعر الجديد', row(0)); await tap('نعم، صحيح', row(1));

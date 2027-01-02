@@ -7,7 +7,7 @@ Copy this folder to any static **HTTPS** host. Android needs HTTPS to install a 
 GitHub Pages: Settings > Pages > Deploy from a branch > `main` / `(root)`. Address: https://muaathalhaddad.github.io/invoice-pwa/
 On the phone: open the link in Chrome, then menu > "Add to Home screen" / "Install app". After the first load it works offline.
 
-**After changing any file, raise `VERSION` in `sw.js`**, otherwise phones keep the old copy. An update appears the second time the app is opened.
+**After changing any file, raise `VERSION` in `sw.js`**, otherwise phones keep the old copy. The app checks for a new version when opened or brought back to the front, and refreshes itself unless someone is using it (then the next time it is brought back).
 Keep the same web address: price history belongs to the address and the browser on each phone.
 
 ## How it works
