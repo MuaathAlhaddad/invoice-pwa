@@ -1,13 +1,34 @@
 // Mode selector and quick calculator screen. Knows nothing about invoices or prices.
-import { evaluate, formatNumber, formatTokens, formatTime, outdated } from './calc.js';
+import { evaluate, parse, edit, withCommas, formatNumber, formatTokens, formatTime, outdated } from './calc.js';
 
 const $ = (id) => document.getElementById(id);
 
 const vibrate = () => navigator.vibrate?.(30);
 
-/** Long expressions wrap before an operator, never inside a number. */
-const setExpression = (el, text) =>
-  el.replaceChildren(...text.split(/(?=[+−×÷])/).flatMap((part) => [document.createElement('wbr'), part]));
+/**
+ * Draw an expression. Parts with × get a light background (5×3 = 5 items at 3 riyals).
+ * With a cursor position, each character can be tapped and the cursor is shown.
+ */
+function setExpression(el, expression, cursor = null) {
+  const text = expression.replace(/[, ]/g, '');
+  const chars = withCommas(text);
+  const caret = () => Object.assign(document.createElement('i'), { className: 'caret' });
+  el.replaceChildren();
+  let at = 0;
+  for (const part of text.match(/[+−]|[^+−]+/g) ?? []) {
+    const box = document.createElement('span');
+    if (part.includes('×')) box.className = 'product';
+    for (const c of part) {
+      if (at && '+−×÷'.includes(c)) box.append(document.createElement('wbr')); // wrap here, never inside a number
+      if (at === cursor) box.append(caret());
+      if (cursor === null) box.append(chars[at]);
+      else box.append(Object.assign(document.createElement('span'), { className: 'char', textContent: chars[at] }));
+      at++;
+    }
+    el.append(box);
+  }
+  if (cursor === text.length && cursor) el.append(caret());
+}
 
 /* ---------- Modes ---------- */
 
@@ -101,60 +122,65 @@ $('history-toggle').addEventListener('click', () => {
 
 /* ---------- Calculator ---------- */
 
-const MAX_DIGITS = 15;
-let tokens = []; // number, operator, number, ... numbers are plain strings
-let finished = false; // "=" was pressed and tokens holds only the result
+let typed = { text: '', at: 0 }; // the expression and the cursor position in it
+let finished = ''; // after "=": the expression that was calculated; typed then holds its result
 
-function show(expression, result) {
-  setExpression($('calc-expression'), expression);
-  setExpression($('calc-result'), result);
-  const preview = !finished && !expression && tokens.length > 2 && tokens.length % 2 ? evaluate(tokens) : null;
-  $('calc-preview').textContent = preview === null ? '' : formatNumber(preview);
-  $('calc-result').classList.toggle('final', finished);
-  $('calc-result').classList.toggle('long', result.length > 11);
-  $('calc-display').scrollTop = $('calc-display').scrollHeight;
-  $('backspace').disabled = finished || !tokens.length;
+function show(error = '') {
+  const tokens = finished ? null : parse(typed.text);
+  const preview = tokens?.length > 2 ? evaluate(tokens) : null;
+  setExpression($('calc-expression'), finished);
+  const result = $('calc-result');
+  setExpression(result, typed.text || '0', finished || !typed.text ? null : typed.at);
+  result.classList.toggle('final', !!finished);
+  result.classList.toggle('long', result.textContent.length > 11);
+  $('calc-preview').textContent = error || (preview === null ? '' : formatNumber(preview));
+  $('calc-preview').classList.toggle('error', !!error);
+  if (typed.at === typed.text.length) $('calc-display').scrollTop = $('calc-display').scrollHeight;
+  $('backspace').disabled = !!finished || !typed.at;
 }
 
 function press(key) {
-  if (key === 'C') { tokens = []; finished = false; return show('', '0'); }
-  const onNumber = tokens.length % 2 === 1;
-
   if (key === '=') {
-    if (finished || !onNumber || tokens.length < 3) return;
-    const result = evaluate(tokens);
-    const expression = formatTokens(tokens.map((t) => t.replace(/\.$/, '')));
-    if (result === null) return show(expression, 'لا يمكن القسمة على صفر');
-    tokens = [result];
-    finished = true;
-    show(expression, formatNumber(result));
-    return updateHistory({ expression, result: formatNumber(result), at: Date.now() });
+    const tokens = parse(typed.text);
+    if (finished || !typed.text || tokens?.length < 3) return;
+    if (!tokens) return show('العملية غير مكتملة');
+    const value = evaluate(tokens);
+    if (value === null) return show('لا يمكن القسمة على صفر');
+    finished = formatTokens(tokens);
+    const result = formatNumber(value), text = value.replace('-', '−');
+    typed = { text, at: text.length };
+    show();
+    return updateHistory({ expression: finished, result, at: Date.now() });
   }
-
-  if ('+−×÷'.includes(key)) {
-    if (!tokens.length) return;
-    if (onNumber) tokens.push(tokens.pop().replace(/\.$/, ''), key);
-    else tokens[tokens.length - 1] = key;
-  } else {
-    if (finished) tokens = [];
-    const current = tokens.length % 2 ? tokens.pop() : '';
-    let next = current + key;
-    if (key === '.') next = current.includes('.') ? current : `${current || '0'}.`;
-    else if (current === '0') next = key;
-    tokens.push(next.replace('.', '').length > MAX_DIGITS ? current : next);
-  }
-  finished = false;
-  show('', formatTokens(tokens));
+  if (key === 'C' || (finished && !'+−×÷'.includes(key))) typed = { text: '', at: 0 };
+  finished = '';
+  if (key !== 'C') typed = edit(typed, key);
+  show();
 }
 
-function backspace() {
-  const last = tokens.pop();
-  const rest = tokens.length % 2 ? '' : last.slice(0, -1); // an operator goes whole, a number digit by digit
-  if (rest && rest !== '-') tokens.push(rest);
-  show('', formatTokens(tokens) || '0');
-}
+const pressButton = (b) => press(b.value);
 
-const pressButton = (b) => (b.id === 'backspace' ? backspace() : press(b.value));
+// Tap or slide on the expression to move the cursor.
+function moveCursor(e) {
+  const chars = [...$('calc-result').querySelectorAll('.char')];
+  let best = Infinity, at = typed.at;
+  chars.forEach((c, i) => {
+    const r = c.getBoundingClientRect();
+    const dy = Math.max(r.top - e.clientY, e.clientY - r.bottom, 0) * 1000; // the touched line first
+    for (const [x, pos] of [[r.left, i], [r.right, i + 1]]) {
+      const distance = dy + Math.abs(e.clientX - x);
+      if (distance < best) { best = distance; at = pos; }
+    }
+  });
+  if (at !== typed.at) { typed.at = at; show($('calc-preview').classList.contains('error') ? $('calc-preview').textContent : ''); }
+}
+$('calc-display').addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  if (finished) { finished = ''; show(); } // continue by editing the result
+  moveCursor(e);
+  $('calc-display').setPointerCapture(e.pointerId);
+});
+$('calc-display').addEventListener('pointermove', (e) => { if ($('calc-display').hasPointerCapture(e.pointerId)) moveCursor(e); });
 
 // Keys act the moment they are touched. Waiting for "click" feels slow and loses taps when fingers overlap.
 $('keys').addEventListener('pointerdown', (e) => {

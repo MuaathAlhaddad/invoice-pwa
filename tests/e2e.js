@@ -141,7 +141,7 @@ try {
       ['C5+−3=', '2'], ['C8+2=×3=', '30'], ['C8+2=7+1=', '8'], ['C1..5×2=', '3'], ['C1000×1000=', '1,000,000']]) { await calc(s); assert.equal(await result(), expected, s); }
     await page.waitForTimeout(100); assert.equal(await ops().count(), 13);
     await calc('='); await calc('C5='); await calc('C5+='); await calc('C+='); await calc('C5÷0=');
-    assert.match(await result(), /القسمة على صفر/);
+    assert.match(await page.locator('#calc-preview').textContent(), /القسمة على صفر/); assert.equal(await result(), '5÷0');
     await page.waitForTimeout(100); assert.equal(await ops().count(), 13, 'only completed calculations are saved');
     await calc('2='); assert.equal(await result(), '2.5');
     await calc('C'); assert.equal(await result(), '0');
@@ -164,6 +164,17 @@ try {
     await touch('touchEnd', []); assert.equal(await result(), '12+34', 'lifting does not type again');
     await page.focus('#keys button[value="5"]'); await page.keyboard.press('Enter'); assert.equal(await result(), '12+345');
     await shot('8-typing'); await calc('C');
+  });
+  await step('cursor: tap between digits, edit there; × parts are highlighted', async () => {
+    await calc('C50+5×3'); assert.equal(await page.locator('#calc-result .product').textContent(), '5×3');
+    const edge = async (i, side) => { const b = await page.locator('#calc-result .char').nth(i).boundingBox(); await page.touchscreen.tap(side === 'left' ? b.x + 2 : b.x + b.width - 2, b.y + b.height / 2); };
+    await edge(1, 'right'); await page.click('#backspace'); await calc('7'); assert.equal(await result(), '57+5×3');
+    await shot('9-cursor');
+    await edge(3, 'left'); await calc('1'); assert.equal(await result(), '57+15×3'); await calc('='); assert.equal(await result(), '102');
+    await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '57+15×3');
+    assert.equal(await ops().first().locator('.product').textContent(), '15×3');
+    await page.click('#calc-result'); assert.equal(await page.locator('#calc-result .caret').count(), 1, 'tapping a result edits it'); await calc('C');
+    await calc('5+='); assert.match(await page.locator('#calc-preview').textContent(), /غير مكتملة/); await calc('C');
   });
   await step('every calculator button vibrates; full screen only in calculator mode', async () => {
     await calc('C'); await page.evaluate(() => { window.buzzes = 0; });
@@ -194,7 +205,7 @@ try {
     await page.click('#history-toggle'); assert.equal(await page.locator('#history').isVisible(), false);
     await calc('C5×30='); await page.waitForTimeout(200);
     await open(); assert.equal(await page.locator('#dictation').isVisible(), true); await page.click('#mode-calculator');
-    await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 18);
+    await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 19);
     assert.equal(await ops().nth(0).locator('input').inputValue(), ''); assert.equal(await ops().nth(1).locator('input').inputValue(), 'بيع ألعاب');
   });
   await step('history limits: 48 hours and latest 200', async () => {
@@ -203,7 +214,7 @@ try {
       for (let i = 1; i <= n; i++) s.add({ expression: `${i} + 0`, result: `${i}`, at: Date.now() - age }); tx.oncomplete = r; }; }), [n, age]);
     await fill(200, 0); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 200);
     await calc('7+7='); await page.waitForFunction(() => document.querySelector('#history .expression').textContent === '7+7');
-    assert.equal(await ops().count(), 200); assert.equal(await ops().last().locator('.expression').textContent(), '2 + 0');
+    assert.equal(await ops().count(), 200); assert.equal(await ops().last().locator('.expression').textContent(), '2+0');
     await fill(3, 48 * 3600e3 + 1000); await open(); await page.click('#mode-calculator'); await page.waitForTimeout(100); assert.equal(await ops().count(), 0);
     await fill(1, 48 * 3600e3 - 60000); await open(); await page.click('#mode-calculator'); await ops().first().waitFor({ state: 'attached' }); assert.equal(await ops().count(), 1);
     await resize({ width: 320, height: 700 }); await calc('C999999999999999×999999999999999=');

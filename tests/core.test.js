@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { parse } from '../js/parser.js';
 import { lineTotal, grandTotal, formatMoney, normalizeDecimal } from '../js/money.js';
 import { itemKey, historyFor, checkPrice, similarItem } from '../js/prices.js';
-import { evaluate, formatTokens, formatTime, outdated, MAX_AGE_MS } from '../js/calc.js';
+import { evaluate, parse as parseExpression, edit, withCommas, formatTokens, formatTime, outdated, MAX_AGE_MS } from '../js/calc.js';
 import { invoiceText } from '../js/share.js';
 
 const brief = (s) => parse(s).items.map((i) => [i.name, i.qty, i.unit, i.price].join('|'));
@@ -156,4 +156,29 @@ test('calculator history: 48 hours and latest 200 apply independently', () => {
   assert.deepEqual(outdated(make(203, now), now).map((o) => o.id), [0, 1, 2]);
   assert.equal(outdated(make(1, now - MAX_AGE_MS), now).length, 0);
   assert.equal(outdated(make(3, now - MAX_AGE_MS - 1), now).length, 3);
+});
+
+test('editing the expression at the cursor', () => {
+  // "|" marks the cursor
+  const run = (s, keys) => {
+    let st = { text: s.replace('|', ''), at: s.indexOf('|') };
+    for (const k of keys) st = edit(st, k);
+    return `${st.text.slice(0, st.at)}|${st.text.slice(st.at)}`;
+  };
+  for (const [from, keys, to] of [
+    ['|', '12+34', '12+34|'], ['5|0+30', '5', '55|0+30'], ['50|+30', '⌫⌫7', '7|+30'], ['50|+30', '×', '50×|30'], ['50+|30', '−', '50−|30'],
+    ['5|0', '+', '5+|0'], ['5|0', '.', '5.|0'], ['1.5|', '.', '1.5|'], ['|', '.5', '0.5|'], ['|', '007', '7|'], ['|5', '+', '|5'], ['|5', '2', '2|5'],
+    ['−|5', '×', '−|5'], ['−5|', '⌫', '|'], ['12+|34', '⌫', '12|34'], ['|12', '⌫', '|12'], ['123456789012345|', '6', '123456789012345|'],
+  ]) assert.equal(run(from, keys), to, `${from} ${keys}`);
+  assert.deepEqual(parseExpression('−05+5.×.5'), ['-5', '+', '5', '×', '0.5']);
+  for (const s of ['', '5+', '+5', '5+×2', '1.5.2', '−']) assert.equal(parseExpression(s), null, s);
+  assert.equal(withCommas('1000×1234567.8912+−').join(''), '1,000×1,234,567.8912+−');
+  for (let n = 0; n < 20000; n++) { // random keys and cursor jumps never break anything
+    let st = { text: '', at: 0 };
+    for (let i = 0; i < 12; i++) {
+      st = edit({ ...st, at: Math.random() < 0.3 ? Math.floor(Math.random() * (st.text.length + 1)) : st.at }, '0123456789.+−×÷⌫'[Math.floor(Math.random() * 16)]);
+      assert.ok(st.at >= 0 && st.at <= st.text.length);
+      const t = parseExpression(st.text); if (t) { const r = evaluate(t); assert.ok(r === null || /^-?\d+(\.\d+)?$/.test(r), `${st.text} ${r}`); }
+    }
+  }
 });

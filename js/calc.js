@@ -48,3 +48,46 @@ export function formatTime(ms) {
 /** Operations to delete (input is oldest first): older than 48 hours, or outside the latest 200. */
 export const outdated = (operations, now) =>
   operations.filter((op, i) => now - op.at > MAX_AGE_MS || i < operations.length - MAX_OPERATIONS);
+
+/* ---------- The expression being typed: plain text such as "50+5×3" and a cursor position ---------- */
+
+const MAX_DIGITS = 15;
+const isOperator = (c) => !!c && '+−×÷'.includes(c);
+const COMPLETE = /^−?(\d+\.?\d*|\.\d+)([+−×÷](\d+\.?\d*|\.\d+))*$/;
+const tidy = (n) => n.replace(/^0+(?=\d)/, '').replace(/^\./, '0.').replace(/\.$/, '');
+
+/** "−05+5." -> ['-5', '+', '5']; null while the expression is not complete. */
+export function parse(text) {
+  if (!COMPLETE.test(text)) return null;
+  const negative = text[0] === '−';
+  const tokens = text.slice(negative ? 1 : 0).match(/[+−×÷]|[\d.]+/g).map((t) => (isOperator(t) ? t : tidy(t)));
+  if (negative) tokens[0] = `-${tokens[0]}`;
+  return tokens;
+}
+
+/** Apply one key (digit, '.', operator or '⌫') at the cursor. */
+export function edit({ text, at }, key) {
+  const put = (from, to, s) => ({ text: text.slice(0, from) + s + text.slice(to), at: from + s.length });
+  if (key === '⌫') {
+    const next = at ? put(at - 1, at, '') : { text, at };
+    return next.text === '−' ? { text: '', at: 0 } : next;
+  }
+  if (isOperator(key)) {
+    if (!at || (at === 1 && text[0] === '−')) return { text, at };
+    if (isOperator(text[at - 1])) return put(at - 1, at, key);
+    return put(at, isOperator(text[at]) ? at + 1 : at, key);
+  }
+  const before = text.slice(0, at).match(/[\d.]*$/)[0];
+  const number = before + text.slice(at).match(/^[\d.]*/)[0];
+  if (key === '.') return number.includes('.') ? { text, at } : put(at, at, before ? '.' : '0.');
+  if (before === '0') return put(at - 1, at, key);
+  return number.replace('.', '').length >= MAX_DIGITS ? { text, at } : put(at, at, key);
+}
+
+/** One string per character, with the thousands comma attached: "1000+5" -> ['1', ',0', '0', '0', '+', '5'] */
+export function withCommas(text) {
+  const out = [...text];
+  for (const m of text.matchAll(/(?<![\d.])\d+/g))
+    for (let i = m[0].length - 3; i > 0; i -= 3) out[m.index + i] = `,${out[m.index + i]}`;
+  return out;
+}
